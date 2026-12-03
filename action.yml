@@ -1,5 +1,5 @@
 name: "loraspec Subspace Auditor"
-description: "Gate multi-LoRA PRs at $0 on CPU via Grassmann/SVD collision checks, rank-collapse probes, SARIF 2.1.0 annotations, and offline HTML cards"
+description: "Audit multi-LoRA PRs on CPU ($0): Grassmann/SVD collisions, rank collapse, SARIF 2.1.0 & offline HTML"
 author: "loraspec contributors"
 
 branding:
