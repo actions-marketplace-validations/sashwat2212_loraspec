@@ -119,6 +119,8 @@ uv run python benchmarks/planted_collisions/generate_corpus.py --out-dir /tmp/lo
 
 | Stage | Document | Description |
 |---|---|---|
+| Walkthrough | [docs/06-STUDIO-AND-APPLICATION-WALKTHROUGH.md](./docs/06-STUDIO-AND-APPLICATION-WALKTHROUGH.md) | End-to-end application flow, tab-by-tab React 19 Studio walkthrough & non-AI geometric brand system |
+| Runbook | [docs/07-HARDENING-AND-A100-RUNBOOK.md](./docs/07-HARDENING-AND-A100-RUNBOOK.md) | Production hardening matrix & step-by-step optional `NVIDIA A100` (`40GB`/`80GB`) execution runbook |
 | Report | [docs/TECHNICAL-REPORT.md](./docs/TECHNICAL-REPORT.md) | Empirical `v1.0.0` report: live `NVIDIA A30` `Arrow-SGMV` roofline & 6-expert 4-arm `Qwen2.5-3B` study |
 | Changelog | [CHANGELOG.md](./CHANGELOG.md) | Complete release history from `v0.1.0-alpha` through `v1.0.0` (`GATE-5` → `GATE-7`) |
 | Research | [docs/RESEARCH-DOSSIER.md](./docs/RESEARCH-DOSSIER.md) | 2025–2026 LoRA interference, Grassmann geometry, `KnOTS`, `Arrow`, `GenKnowSub` & `vLLM V1` dossier |
