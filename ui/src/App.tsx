@@ -63,8 +63,19 @@ export const App: React.FC = () => {
       <header className="border-b border-slate-800 bg-[#0D1118]/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan-500/40 bg-cyan-500/15 font-mono text-sm font-bold text-cyan-300">
-              LS
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-700/80 bg-[#111827] p-1">
+              <svg
+                data-testid="studio-brand-mark"
+                viewBox="0 0 64 64"
+                className="h-6 w-6"
+                fill="none"
+                role="img"
+                aria-label="loraspec Grassmann mark"
+              >
+                <polygon points="8,18 30,8 30,42 8,52" fill="#38BDF8" />
+                <polygon points="34,22 56,12 56,46 34,56" fill="#10B981" />
+                <rect x="29" y="14" width="6" height="36" rx="1.5" fill="#F8FAFC" />
+              </svg>
             </div>
             <div>
               <h1 className="text-sm font-bold tracking-wide text-slate-100">

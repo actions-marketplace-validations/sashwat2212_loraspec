@@ -205,6 +205,30 @@ export const SubspaceObservatory: React.FC = () => {
     return report.findings.filter((f) => f.severity === severityFilter);
   }, [report, severityFilter]);
 
+  const loadVirtualPreset = async (presetSpec: string) => {
+    setErrorMsg(null);
+    setLoading(true);
+    setCustomPaths(presetSpec);
+    try {
+      const res = await runAudit([presetSpec]);
+      setReport(res);
+      setSelectedLayer("all");
+      if (res.pairwise_collisions.length > 0) {
+        let best = res.pairwise_collisions[0];
+        for (const c of res.pairwise_collisions) {
+          best = pickHigherCollision(best, c);
+        }
+        setSelectedPairKey(`${best.adapter_a}::${best.adapter_b}`);
+      } else {
+        setSelectedPairKey(null);
+      }
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Audit failed.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleRunCustomAudit = async (e: React.FormEvent) => {
     e.preventDefault();
     const parts = customPaths
@@ -332,6 +356,24 @@ export const SubspaceObservatory: React.FC = () => {
                   Audit
                 </button>
               </form>
+              <div className="mt-2 flex flex-wrap gap-1.5 font-mono text-[10px]">
+                <button
+                  type="button"
+                  data-testid="preset-audit-l4"
+                  onClick={() => void loadVirtualPreset("@replay")}
+                  className="rounded border border-slate-700 bg-[#0A0D12] px-2 py-0.5 text-slate-300 hover:border-cyan-500/50 hover:text-cyan-200"
+                >
+                  L4 Demo (@replay)
+                </button>
+                <button
+                  type="button"
+                  data-testid="preset-audit-a30"
+                  onClick={() => void loadVirtualPreset("replay:a30_m4")}
+                  className="rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-emerald-300 hover:bg-emerald-500/20"
+                >
+                  Live A30 Study (Grade D)
+                </button>
+              </div>
             </div>
           </div>
 

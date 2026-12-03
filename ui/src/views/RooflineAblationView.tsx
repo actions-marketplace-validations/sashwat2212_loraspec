@@ -25,18 +25,21 @@ const ARM_LABELS: Record<string, string> = {
 const HW_PRIORITY: Record<string, number> = {
   e2e_a30_24gb: 0,
   e2e_l4_24gb: 1,
-  e2e_a100_80gb: 2,
+  e2e_a100_40gb: 2,
+  e2e_a100_80gb: 3,
 };
 
 const HW_DASH: Record<string, string | undefined> = {
   e2e_a30_24gb: undefined,
   e2e_l4_24gb: "6 3",
+  e2e_a100_40gb: "4 2",
   e2e_a100_80gb: "2 3",
 };
 
 const HW_SHORT: Record<string, string> = {
   e2e_a30_24gb: "A30 (solid)",
   e2e_l4_24gb: "L4 (dashed)",
+  e2e_a100_40gb: "A100-40G (short-dash)",
   e2e_a100_80gb: "A100 (dotted)",
 };
 

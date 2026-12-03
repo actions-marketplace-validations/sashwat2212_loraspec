@@ -280,3 +280,24 @@ test("test_observatory_252_layer_fleet_max_chordal_and_multi_gpu_roofline", asyn
   expect(consoleErrorsAndKeyWarnings).toEqual([]);
 });
 
+test("test_brand_mark_favicon_and_live_a30_preset", async ({ page, request }) => {
+  const consoleErrors: string[] = [];
+  page.on("pageerror", (err) => consoleErrors.push(err.message));
+
+  const favResp = await request.get("/favicon.svg");
+  expect(favResp.status()).toBe(200);
+  expect(await favResp.text()).toContain("<polygon");
+
+  await page.goto("/");
+  await expect(page.getByTestId("studio-brand-mark")).toBeVisible();
+  await expect(page.getByTestId("observatory-grade")).toHaveText("C");
+
+  await page.getByTestId("preset-audit-a30").click();
+  await expect(page.getByTestId("observatory-grade")).toHaveText("D");
+
+  await page.getByTestId("preset-audit-l4").click();
+  await expect(page.getByTestId("observatory-grade")).toHaveText("C");
+  expect(consoleErrors).toEqual([]);
+});
+
+
