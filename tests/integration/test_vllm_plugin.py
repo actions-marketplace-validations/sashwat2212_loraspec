@@ -294,3 +294,102 @@ def test_vllm_register_post_model_load_hook_and_version_skew_safety(
     assert hasattr(loaded_model.layers[0].q_proj, "molora_adapter")
     assert state.wrapped_layers == ("layers.0.q_proj",)
     reset_plugin_state()
+
+
+def test_vllm_linear_base_tuple_output_and_env_root_hardening(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Verify vLLM `(output, bias)` tuple layers, attr delegation & adapter root containment."""
+    from loraspec.core.errors import ConfigError
+    from loraspec.inspect.safetensors_reader import load_peft_adapter
+    from loraspec.kernels.router import extract_arrow_prototypes
+    from loraspec.serving.vllm_plugin import parse_adapter_env
+
+    torch_mod: Any = pytest.importorskip("torch")
+    allowed = tmp_path / "allowed"
+    outside = tmp_path / "outside"
+    sql_dir = _write_domain_adapter(allowed / "sql-lora", domain_idx=0)
+    rust_dir = _write_domain_adapter(allowed / "rust-lora", domain_idx=1)
+    rogue_dir = _write_domain_adapter(outside / "rogue-lora", domain_idx=0)
+
+    monkeypatch.setenv("LORASPEC_ALLOWED_ADAPTER_ROOT", str(allowed))
+    parsed_ok = parse_adapter_env(f"{sql_dir},{rust_dir}")
+    assert len(parsed_ok) == 2
+    with pytest.raises(ConfigError):
+        parse_adapter_env(f"{sql_dir},{rogue_dir}")
+
+    monkeypatch.setenv("LORASPEC_MOLORA_ENABLE", "1")
+    monkeypatch.setenv("LORASPEC_ADAPTERS", f"{sql_dir},{rust_dir}")
+    monkeypatch.setenv("LORASPEC_MOLORA_TEMPERATURE", "not_a_float")
+    with pytest.raises(ConfigError):
+        register(force_reset=True)
+    reset_plugin_state()
+
+    loaded = [load_peft_adapter(sql_dir), load_peft_adapter(rust_dir)]
+    bank = extract_arrow_prototypes(loaded)
+
+    class _FakeVllmRowParallelLinear(torch_mod.nn.Module):
+        def __init__(self) -> None:
+            torch_mod.nn.Module.__init__(self)
+            self.inner = torch_mod.nn.Linear(8, 8, bias=False)
+            self.skip_bias_add = True
+            self.quant_method = "unquantized"
+
+        def forward(self, x: Any, skip_bias: bool = True) -> tuple[Any, Any]:
+            _ = skip_bias
+            bias = torch_mod.ones((8,), dtype=x.dtype) * 0.25
+            return self.inner(x), bias
+
+    class _FakeFusedQKVLinear(torch_mod.nn.Module):
+        def __init__(self) -> None:
+            torch_mod.nn.Module.__init__(self)
+            self.inner = torch_mod.nn.Linear(8, 24, bias=False)
+
+        def forward(self, x: Any) -> tuple[Any, None]:
+            return self.inner(x), None
+
+    class _VllmBlock(torch_mod.nn.Module):
+        def __init__(self) -> None:
+            torch_mod.nn.Module.__init__(self)
+            self.q_proj = _FakeVllmRowParallelLinear()
+            self.k_proj = _FakeFusedQKVLinear()
+
+    class _VllmModel(torch_mod.nn.Module):
+        def __init__(self) -> None:
+            torch_mod.nn.Module.__init__(self)
+            self.layers = torch_mod.nn.ModuleList([_VllmBlock()])
+
+    vmodel = _VllmModel()
+    wrapped, ring = wrap_model_with_molora(vmodel, bank, top_k=2, device="cpu", dtype="fp32")
+    assert "layers.0.q_proj" in wrapped
+    # Attribute delegation to underlying vLLM LinearBase
+    assert vmodel.layers[0].q_proj.quant_method == "unquantized"
+    assert vmodel.layers[0].q_proj.skip_bias_add is True
+
+    x_in = torch_mod.randn((2, 3, 8), dtype=torch_mod.float32)
+    y_out, y_bias = vmodel.layers[0].q_proj(x_in, True)
+    assert tuple(y_out.shape) == (2, 3, 8)
+    assert tuple(y_bias.shape) == (8,)
+    assert len(ring) == 6
+
+    # Fused width-mismatched layer passes through safely without shape crash
+    bank_k = extract_arrow_prototypes(loaded)
+    f_qkv = _FakeFusedQKVLinear()
+    from loraspec.serving.vllm_plugin import MoLoRALinearAdapter
+
+    p_w, a_w, b_w, r_w, s_w = bank_k.layer_tensors(
+        bank_k.layer_names[0], device="cpu", dtype="fp32"
+    )
+    fused_adapter = MoLoRALinearAdapter(
+        f_qkv,
+        adapter_ids=bank_k.adapter_ids,
+        prototypes=p_w,
+        a_weights=a_w,
+        b_weights=b_w,
+        ranks=r_w,
+        scalings=s_w,
+    )
+    qkv_out, qkv_bias = fused_adapter(x_in)
+    assert tuple(qkv_out.shape) == (2, 3, 24)
+    assert qkv_bias is None

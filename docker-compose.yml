@@ -10,6 +10,11 @@ services:
       LORASPEC_PUBLIC_DEMO_LOCK: "${LORASPEC_PUBLIC_DEMO_LOCK:-true}"
       LORASPEC_UI_DIST: /app/ui/dist
       LORASPEC_REPLAY_DIR: /app/assets/demo_replays
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test:
         [

@@ -7,6 +7,7 @@ import functools
 import importlib
 import json
 import logging
+import math
 import os
 import re
 import threading
@@ -222,10 +223,11 @@ class MoLoRALinearAdapter:
     def forward(
         self,
         x: Any,
-        *,
+        *base_args: Any,
         token_texts: Sequence[str] | None = None,
         itl_ms: float = 0.0,
         backend: DispatchBackend | None = None,
+        **base_kwargs: Any,
     ) -> Any:
         eff_token_texts = token_texts
         eff_itl_ms = itl_ms
@@ -246,7 +248,29 @@ class MoLoRALinearAdapter:
             and self.ring_buffer is not None
             and (capture_override if capture_override is not None else True)
         )
-        base_out = self.base_layer(x)
+        raw_base_out: Any = self.base_layer(x, *base_args, **base_kwargs)
+        is_tuple_out = False
+        base_out: Any = raw_base_out
+        extra_out_tail: tuple[Any, ...] = ()
+        if isinstance(raw_base_out, tuple):
+            tup_out = cast(tuple[Any, ...], raw_base_out)
+            if len(tup_out) >= 1:
+                is_tuple_out = True
+                base_out = tup_out[0]
+                extra_out_tail = tup_out[1:]
+
+        # Guard fused vLLM projections (e.g. QKVParallelLinear) if output width differs
+        base_shape: Any = getattr(base_out, "shape", None)
+        b_shape: Any = getattr(self.b_weights, "shape", None)
+        if (
+            base_shape is not None
+            and b_shape is not None
+            and len(cast(Sequence[int], base_shape)) >= 2
+            and len(cast(Sequence[int], b_shape)) >= 2
+            and int(cast(Sequence[int], base_shape)[-1]) != int(cast(Sequence[int], b_shape)[1])
+        ):
+            return cast(Any, raw_base_out)
+
         resolved_backend = backend or self.backend
         out, batch = self.dispatcher.forward(
             x=x,
@@ -278,17 +302,32 @@ class MoLoRALinearAdapter:
                 itl_ms=eff_itl_ms,
             )
             self._token_cursor += batch.num_tokens
+        if is_tuple_out:
+            return (out, *extra_out_tail)
         return out
+
+    def __getattr__(self, name: str) -> Any:
+        if name == "base_layer":
+            raise AttributeError(name)
+        return getattr(self.base_layer, name)
 
     def __call__(
         self,
         x: Any,
-        *,
+        *base_args: Any,
         token_texts: Sequence[str] | None = None,
         itl_ms: float = 0.0,
         backend: DispatchBackend | None = None,
+        **base_kwargs: Any,
     ) -> Any:
-        return self.forward(x, token_texts=token_texts, itl_ms=itl_ms, backend=backend)
+        return self.forward(
+            x,
+            *base_args,
+            token_texts=token_texts,
+            itl_ms=itl_ms,
+            backend=backend,
+            **base_kwargs,
+        )
 
 
 def _strip_model_prefix(path: str) -> str:
@@ -366,10 +405,19 @@ def _build_torch_molora_module(adapter: MoLoRALinearAdapter, torch_mod: Any) -> 
         def _forward_fn(self: Any, x: Any, *args: Any, **kwargs: Any) -> Any:
             return self.molora_adapter.forward(x, *args, **kwargs)
 
+        def _getattr_fn(self: Any, name: str) -> Any:
+            try:
+                return base_nn_cls.__getattr__(self, name)
+            except AttributeError:
+                inner_adapter = self.__dict__.get("molora_adapter")
+                if inner_adapter is not None:
+                    return getattr(inner_adapter.base_layer, name)
+                raise
+
         cls = type(
             "TorchMoLoRALinear",
             (base_nn_cls,),
-            {"__init__": _init_fn, "forward": _forward_fn},
+            {"__init__": _init_fn, "forward": _forward_fn, "__getattr__": _getattr_fn},
         )
         _TORCH_WRAPPER_CLASSES[mod_id] = cls
     return cls(adapter)
@@ -531,6 +579,23 @@ def reset_plugin_state() -> None:
     _active_plugin_state = None
 
 
+def _enforce_allowed_adapter_root(paths: list[Path]) -> list[Path]:
+    raw_root = os.environ.get("LORASPEC_ALLOWED_ADAPTER_ROOT", "").strip()
+    if not raw_root:
+        return paths
+    allowed_root = Path(raw_root).resolve()
+    checked: list[Path] = []
+    for p in paths:
+        resolved = p.resolve()
+        if not resolved.is_relative_to(allowed_root):
+            raise ConfigError(
+                f"Adapter path '{p}' resolves outside LORASPEC_ALLOWED_ADAPTER_ROOT "
+                f"('{allowed_root}')."
+            )
+        checked.append(resolved)
+    return checked
+
+
 def parse_adapter_env(raw_adapters: str) -> list[Path]:
     """Parse `LORASPEC_ADAPTERS` from CSV paths, inline JSON array, or a JSON manifest file."""
     text = raw_adapters.strip()
@@ -560,7 +625,7 @@ def parse_adapter_env(raw_adapters: str) -> list[Path]:
                 raise ConfigError(f"Unsupported entry in LORASPEC_ADAPTERS manifest: {entry!r}.")
         if not resolved_paths:
             raise ConfigError("LORASPEC_ADAPTERS manifest contains zero adapter paths.")
-        return resolved_paths
+        return _enforce_allowed_adapter_root(resolved_paths)
 
     if text.startswith("["):
         try:
@@ -569,12 +634,14 @@ def parse_adapter_env(raw_adapters: str) -> list[Path]:
             raise ConfigError(f"Malformed JSON in LORASPEC_ADAPTERS: {exc}") from exc
         if not isinstance(inline_json, list) or not inline_json:
             raise ConfigError("LORASPEC_ADAPTERS JSON array must be non-empty.")
-        return [Path(str(item)) for item in cast(list[object], inline_json)]
+        return _enforce_allowed_adapter_root(
+            [Path(str(item)) for item in cast(list[object], inline_json)]
+        )
 
     parts = [Path(p.strip()) for p in text.split(",") if p.strip()]
     if not parts:
         raise ConfigError("LORASPEC_ADAPTERS must contain at least one adapter path.")
-    return parts
+    return _enforce_allowed_adapter_root(parts)
 
 
 def _infer_model_device_and_dtype(model_obj: Any) -> tuple[Any, str | None]:
@@ -692,13 +759,22 @@ def register(*, force_reset: bool = False) -> RegisteredPluginState | None:
         return None
 
     adapter_paths = parse_adapter_env(os.environ.get("LORASPEC_ADAPTERS", ""))
-    top_k_raw = int(os.environ.get("LORASPEC_MOLORA_TOP_K", "2"))
-    temp_raw = float(os.environ.get("LORASPEC_MOLORA_TEMPERATURE", "1.0"))
-    ring_cap = int(os.environ.get("LORASPEC_TELEMETRY_CAPACITY", "4096"))
+    try:
+        top_k_raw = int(os.environ.get("LORASPEC_MOLORA_TOP_K", "2"))
+    except ValueError as exc:
+        raise ConfigError("LORASPEC_MOLORA_TOP_K must be an integer >= 1.") from exc
+    try:
+        temp_raw = float(os.environ.get("LORASPEC_MOLORA_TEMPERATURE", "1.0"))
+    except ValueError as exc:
+        raise ConfigError("LORASPEC_MOLORA_TEMPERATURE must be a finite float > 0.") from exc
+    try:
+        ring_cap = int(os.environ.get("LORASPEC_TELEMETRY_CAPACITY", "4096"))
+    except ValueError as exc:
+        raise ConfigError("LORASPEC_TELEMETRY_CAPACITY must be an integer >= 1.") from exc
     if top_k_raw < 1:
         raise ConfigError(f"LORASPEC_MOLORA_TOP_K must be >= 1, got {top_k_raw}.")
-    if temp_raw <= 0.0:
-        raise ConfigError(f"LORASPEC_MOLORA_TEMPERATURE must be > 0, got {temp_raw}.")
+    if not math.isfinite(temp_raw) or temp_raw <= 0.0:
+        raise ConfigError(f"LORASPEC_MOLORA_TEMPERATURE must be finite and > 0, got {temp_raw}.")
 
     loaded: list[LoadedLoRAWeights] = [load_peft_adapter(p) for p in adapter_paths]
     if len(loaded) < top_k_raw:

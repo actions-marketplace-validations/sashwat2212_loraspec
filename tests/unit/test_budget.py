@@ -69,3 +69,33 @@ async def test_release_and_validation_errors() -> None:
         await guard.reconcile(res2, 10.0)  # Double reconcile rejected
     with pytest.raises(ConfigError):
         GpuBudgetGuard(max_cost_inr=float("nan"))
+
+
+async def test_a100_40gb_vs_80gb_rates_and_autotune_buckets() -> None:
+    from loraspec.core.config import BudgetConfig
+    from loraspec.kernels.arrow_sgmv import compute_segment_bucket
+
+    cfg = BudgetConfig()
+    rates = cfg.rate_table()
+    assert rates["e2e_a100_40gb"] == pytest.approx(177.00, rel=1e-5)
+    assert rates["e2e_a100_80gb"] == pytest.approx(223.02, rel=1e-5)
+
+    smoke_guard = GpuBudgetGuard(
+        max_cost_inr=2500.0,
+        smoke=True,
+        smoke_cap_inr=10.0,
+        rate_table_inr_per_hr=rates,
+    )
+    # 5 arms x 13 smoke prompts x 0.8s = 52.0s total on A100 80GB (~Rs 3.22 <= Rs 10.00)
+    for _ in range(5):
+        res = await smoke_guard.reserve_or_raise("e2e_a100_80gb", 13 * 0.8)
+        await smoke_guard.reconcile(res, 13 * 0.5)
+    assert smoke_guard.spent_cost_inr < 10.0
+
+    # Verify decode vs prefill segment buckets stay monotonically ordered in [0..4]
+    assert compute_segment_bucket(0) == 0
+    assert compute_segment_bucket(1) == 0
+    assert compute_segment_bucket(16) == 1
+    assert compute_segment_bucket(128) == 2
+    assert compute_segment_bucket(1024) == 3
+    assert compute_segment_bucket(8192) == 4

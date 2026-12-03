@@ -23,8 +23,13 @@ COPY src/ ./src/
 COPY assets/ ./assets/
 COPY --from=ui-builder /app/ui/dist ./ui/dist/
 COPY --from=ui-builder /app/ui/dist ./src/loraspec/_bundled/ui_dist/
-RUN pip install --no-cache-dir --upgrade pip && pip install --no-cache-dir ".[studio,spectral]"
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir ".[studio,spectral]" \
+    && groupadd --gid 10001 loraspec \
+    && useradd --uid 10001 --gid loraspec --create-home --shell /usr/sbin/nologin loraspec \
+    && chown -R loraspec:loraspec /app
 
+USER loraspec
 EXPOSE 8000
 
 HEALTHCHECK --interval=2s --timeout=3s --start-period=2s --retries=15 \

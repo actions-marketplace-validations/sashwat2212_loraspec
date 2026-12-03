@@ -62,6 +62,7 @@ def resolve_study_hardware(
             "demo_replay",
             "e2e_l4_24gb",
             "e2e_a30_24gb",
+            "e2e_a100_40gb",
             "e2e_a100_80gb",
         }
         if hardware not in valid:
@@ -73,7 +74,7 @@ def resolve_study_hardware(
         if (
             torch_mod is not None
             and hasattr(torch_mod, "backends")
-            and hasattr(torch_mod.backends, "mps")
+            and hasattr(torch_mod, "mps")
             and bool(torch_mod.backends.mps.is_available())
         ):
             return "local_mps"
@@ -83,7 +84,12 @@ def resolve_study_hardware(
     if torch_mod is not None and bool(torch_mod.cuda.is_available()):
         dev_name = str(torch_mod.cuda.get_device_name(0)).upper()
         if "A100" in dev_name:
-            return "e2e_a100_80gb"
+            try:
+                props = torch_mod.cuda.get_device_properties(0)
+                total_bytes = int(getattr(props, "total_memory", 80 * (1024**3)))
+                return "e2e_a100_40gb" if total_bytes < 60 * (1024**3) else "e2e_a100_80gb"
+            except Exception:
+                return "e2e_a100_80gb"
         if "A30" in dev_name:
             return "e2e_a30_24gb"
         return "e2e_l4_24gb"
@@ -383,6 +389,8 @@ async def async_prepare_domain_adapters(
                         raise RuntimeExecutionError(
                             "backend='hf_cuda' requested without an active CUDA device."
                         )
+                    if hasattr(torch_mod, "backends") and hasattr(torch_mod.backends, "cuda"):
+                        torch_mod.backends.cuda.matmul.allow_tf32 = True
                     _CONSOLE.print(f"Loading base model `{cfg.base_model}` ({cfg.dtype})...")
                     tokenizer = tf_mod.AutoTokenizer.from_pretrained(cfg.base_model)
                     if tokenizer.pad_token is None:

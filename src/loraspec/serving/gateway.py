@@ -55,41 +55,56 @@ from loraspec.serving.vllm_plugin import (
 
 
 class AuditRequestPayload(BaseModel):
-    adapter_paths: list[str]
+    adapter_paths: list[str] = Field(default_factory=list[str], max_length=32)
     fail_on: Severity = Severity.HIGH
-    tiers: str = "0,1"
+    tiers: str = Field(default="0,1", max_length=32)
 
 
 class ChatMessageInput(BaseModel):
-    role: str
-    content: str
+    role: str = Field(max_length=32)
+    content: str = Field(max_length=16384)
 
 
 class ChatCompletionRequest(BaseModel):
-    model: str | None = None
-    messages: list[ChatMessageInput] = Field(default_factory=list[ChatMessageInput])
+    model: str | None = Field(default=None, max_length=256)
+    messages: list[ChatMessageInput] = Field(default_factory=list[ChatMessageInput], max_length=64)
     top_k: int | None = Field(default=None, ge=1, le=16)
     temperature_router: float | None = Field(default=None, gt=0.0)
     max_tokens: int | None = Field(default=None, ge=1, le=2048)
     stream: bool = True
-    replay_id: str | None = None
+    replay_id: str | None = Field(default=None, max_length=128)
 
 
 class ConnectionManager:
     """Tracks active WebSocket clients and broadcasts live token telemetry frames."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, max_connections: int = 128) -> None:
         self._connections: set[Any] = set()
         self._lock = asyncio.Lock()
+        self._max_connections = max(1, int(max_connections))
 
     @property
     def active_count(self) -> int:
         return len(self._connections)
 
-    async def connect(self, websocket: Any) -> None:
+    @property
+    def max_connections(self) -> int:
+        return self._max_connections
+
+    async def connect(self, websocket: Any) -> bool:
         await websocket.accept()
         async with self._lock:
+            if len(self._connections) >= self._max_connections:
+                await websocket.send_json(
+                    {
+                        "type": "error",
+                        "detail": "Maximum concurrent telemetry WebSocket sessions reached.",
+                    }
+                )
+                await websocket.close(code=1013)
+                return False
             self._connections.add(websocket)
+            return True
 
     async def disconnect(self, websocket: Any) -> None:
         async with self._lock:
@@ -172,7 +187,21 @@ class GatewayState:
         self.live_bank: ArrowPrototypeBank | None = None
         self.live_ring_buffer: TelemetryRingBuffer = TelemetryRingBuffer()
         self.live_lock = asyncio.Lock()
-        self.ws_manager = ConnectionManager()
+        max_ws = _env_int("LORASPEC_MAX_WS_CLIENTS", default=128, minimum=1)
+        self.ws_manager = ConnectionManager(max_connections=max_ws)
+
+
+def _parse_ws_speed(raw_speed: str) -> float | Literal["instant"]:
+    norm = raw_speed.strip().lower()
+    if norm == "instant":
+        return "instant"
+    try:
+        val = float(norm)
+    except ValueError as exc:
+        raise ValueError(f"Invalid WebSocket speed '{raw_speed}'.") from exc
+    if not math.isfinite(val) or val <= 0.0:
+        raise ValueError(f"WebSocket speed must be > 0.0 or 'instant', got '{raw_speed}'.")
+    return val
 
 
 _default_state: GatewayState | None = None
@@ -205,17 +234,23 @@ def _require_studio_deps() -> tuple[Any, Any, Any, Any, Any]:
     return fastapi_mod, cors_mod, responses_mod, staticfiles_mod, importlib
 
 
-def _parse_ws_speed(raw_speed: str) -> float | Literal["instant"]:
-    norm = raw_speed.strip().lower()
-    if norm == "instant":
-        return "instant"
+def _env_int(name: str, *, default: int, minimum: int = 1) -> int:
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
     try:
-        val = float(norm)
-    except ValueError as exc:
-        raise ValueError(f"Invalid WebSocket speed '{raw_speed}'.") from exc
-    if not math.isfinite(val) or val <= 0.0:
-        raise ValueError(f"WebSocket speed must be > 0.0 or 'instant', got '{raw_speed}'.")
-    return val
+        parsed = int(raw.strip())
+    except ValueError:
+        return default
+    return max(minimum, parsed)
+
+
+def _parse_cors_origins() -> list[str]:
+    raw = os.environ.get("LORASPEC_CORS_ORIGINS", "").strip()
+    if not raw:
+        return ["*"]
+    origins = [part.strip() for part in raw.split(",") if part.strip()]
+    return origins or ["*"]
 
 
 async def health(state: GatewayState | None = None) -> dict[str, Any]:
@@ -302,34 +337,36 @@ async def list_adapters(state: GatewayState | None = None) -> list[dict[str, Any
     return [spec.model_dump(mode="json") for spec in specs]
 
 
+def _compute_mounted_audit_sync(mounted_loaded: list[LoadedLoRAWeights]) -> dict[str, Any]:
+    layer_metrics, collisions, findings = run_spectral_and_collision_audit(
+        mounted_loaded, AuditConfig(), run_tier1=True
+    )
+    score = compute_merge_risk_score(
+        findings=findings, layer_metrics=layer_metrics, collisions=collisions
+    )
+    grade = assign_grade(findings=findings, merge_risk_score=score)
+    recs = synthesize_recommendations(findings=findings, collisions=collisions)
+    manifest = build_run_manifest(
+        adapter_sha256s={item.spec.adapter_id: item.spec.weights_sha256 for item in mounted_loaded},
+        cli_args=["serve"],
+    )
+    report = AuditReport(
+        manifest=manifest,
+        adapters=[item.spec for item in mounted_loaded],
+        grade=grade,
+        merge_risk_score=score,
+        findings=findings,
+        layer_metrics=layer_metrics,
+        pairwise_collisions=collisions,
+        recommendations=recs,
+    )
+    return report.model_dump(mode="json")
+
+
 async def get_default_audit(state: GatewayState | None = None) -> dict[str, Any]:
     st = state or _get_active_state()
     if st.mounted_loaded:
-        layer_metrics, collisions, findings = run_spectral_and_collision_audit(
-            st.mounted_loaded, AuditConfig(), run_tier1=True
-        )
-        score = compute_merge_risk_score(
-            findings=findings, layer_metrics=layer_metrics, collisions=collisions
-        )
-        grade = assign_grade(findings=findings, merge_risk_score=score)
-        recs = synthesize_recommendations(findings=findings, collisions=collisions)
-        manifest = build_run_manifest(
-            adapter_sha256s={
-                item.spec.adapter_id: item.spec.weights_sha256 for item in st.mounted_loaded
-            },
-            cli_args=["serve"],
-        )
-        report = AuditReport(
-            manifest=manifest,
-            adapters=[item.spec for item in st.mounted_loaded],
-            grade=grade,
-            merge_risk_score=score,
-            findings=findings,
-            layer_metrics=layer_metrics,
-            pairwise_collisions=collisions,
-            recommendations=recs,
-        )
-        return report.model_dump(mode="json")
+        return await asyncio.to_thread(_compute_mounted_audit_sync, st.mounted_loaded)
 
     if st.demo_replay and st.replay_engine is not None:
         return st.replay_engine.audit_report.model_dump(mode="json")
@@ -339,6 +376,57 @@ async def get_default_audit(state: GatewayState | None = None) -> dict[str, Any]
         status_code=503,
         detail="No mounted adapters and DEMO_REPLAY=false. Mount adapters or POST /api/v1/audit.",
     )
+
+
+def _execute_filesystem_audit_sync(
+    validated_paths: list[Path],
+    *,
+    run_tier1: bool,
+) -> dict[str, Any]:
+    loaded_list: list[LoadedLoRAWeights] = []
+    used_ids: set[str] = set()
+    for checked_path in validated_paths:
+        raw = load_peft_adapter(checked_path)
+        base_id = raw.spec.adapter_id
+        unique_id = base_id
+        if unique_id in used_ids:
+            suffix = 1
+            while f"{base_id}_{suffix}" in used_ids:
+                suffix += 1
+            unique_id = f"{base_id}_{suffix}"
+            raw = LoadedLoRAWeights(
+                spec=raw.spec.model_copy(update={"adapter_id": unique_id}),
+                layer_factors=raw.layer_factors,
+            )
+        used_ids.add(unique_id)
+        loaded_list.append(raw)
+
+    layer_metrics, collisions, findings = run_spectral_and_collision_audit(
+        loaded_list,
+        AuditConfig(),
+        run_tier1=run_tier1,
+    )
+    score = compute_merge_risk_score(
+        findings=findings, layer_metrics=layer_metrics, collisions=collisions
+    )
+    grade = assign_grade(findings=findings, merge_risk_score=score)
+    recs = synthesize_recommendations(findings=findings, collisions=collisions)
+    manifest = build_run_manifest(
+        adapter_sha256s={item.spec.adapter_id: item.spec.weights_sha256 for item in loaded_list},
+        root_hint=loaded_list[0].spec.root_path,
+        cli_args=["api", "audit"],
+    )
+    report = AuditReport(
+        manifest=manifest,
+        adapters=[item.spec for item in loaded_list],
+        grade=grade,
+        merge_risk_score=score,
+        findings=findings,
+        layer_metrics=layer_metrics,
+        pairwise_collisions=collisions,
+        recommendations=recs,
+    )
+    return report.model_dump(mode="json")
 
 
 async def run_audit_endpoint(
@@ -357,9 +445,10 @@ async def run_audit_endpoint(
         and st.replay_engine is not None
         and all(_is_virtual_replay_spec(p) for p in payload.adapter_paths)
     ):
-        for p in payload.adapter_paths:
-            _validate_virtual_replay_spec(p, fastapi_mod)
-        return st.replay_engine.audit_report.model_dump(mode="json")
+        validated_specs = [
+            _validate_virtual_replay_spec(p, fastapi_mod) for p in payload.adapter_paths
+        ]
+        return st.replay_engine.get_audit_report(validated_specs).model_dump(mode="json")
 
     validated_paths: list[Path] = []
     saw_virtual = False
@@ -382,52 +471,11 @@ async def run_audit_endpoint(
         )
 
     try:
-        loaded_list: list[LoadedLoRAWeights] = []
-        used_ids: set[str] = set()
-        for checked_path in validated_paths:
-            raw = load_peft_adapter(checked_path)
-            base_id = raw.spec.adapter_id
-            unique_id = base_id
-            if unique_id in used_ids:
-                suffix = 1
-                while f"{base_id}_{suffix}" in used_ids:
-                    suffix += 1
-                unique_id = f"{base_id}_{suffix}"
-                raw = LoadedLoRAWeights(
-                    spec=raw.spec.model_copy(update={"adapter_id": unique_id}),
-                    layer_factors=raw.layer_factors,
-                )
-            used_ids.add(unique_id)
-            loaded_list.append(raw)
-
-        layer_metrics, collisions, findings = run_spectral_and_collision_audit(
-            loaded_list,
-            AuditConfig(),
+        return await asyncio.to_thread(
+            _execute_filesystem_audit_sync,
+            validated_paths,
             run_tier1=("1" in tiers_parts),
         )
-        score = compute_merge_risk_score(
-            findings=findings, layer_metrics=layer_metrics, collisions=collisions
-        )
-        grade = assign_grade(findings=findings, merge_risk_score=score)
-        recs = synthesize_recommendations(findings=findings, collisions=collisions)
-        manifest = build_run_manifest(
-            adapter_sha256s={
-                item.spec.adapter_id: item.spec.weights_sha256 for item in loaded_list
-            },
-            root_hint=loaded_list[0].spec.root_path,
-            cli_args=["api", "audit"],
-        )
-        report = AuditReport(
-            manifest=manifest,
-            adapters=[item.spec for item in loaded_list],
-            grade=grade,
-            merge_risk_score=score,
-            findings=findings,
-            layer_metrics=layer_metrics,
-            pairwise_collisions=collisions,
-            recommendations=recs,
-        )
-        return report.model_dump(mode="json")
     except LoraspecError as exc:
         raise fastapi_mod.HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -441,6 +489,10 @@ async def knots_preview(
     if len(payload.adapter_paths) < 2:
         raise fastapi_mod.HTTPException(
             status_code=400, detail="KnOTS preview requires >= 2 adapters."
+        )
+    if len(payload.adapter_paths) > 32:
+        raise fastapi_mod.HTTPException(
+            status_code=422, detail="KnOTS preview accepts at most 32 adapters per request."
         )
 
     try:
@@ -489,7 +541,8 @@ async def knots_preview(
                 status_code=400,
                 detail="Cannot mix virtual replay identifiers with filesystem adapter paths.",
             )
-        real_resp = compute_real_knots_preview(
+        real_resp = await asyncio.to_thread(
+            compute_real_knots_preview,
             checked_adapters,
             method=payload.method,
             target_rank=payload.target_rank,
@@ -896,7 +949,9 @@ async def telemetry_ws(
     state: GatewayState | None = None,
 ) -> None:
     st = state or _get_active_state()
-    await st.ws_manager.connect(websocket)
+    accepted = await st.ws_manager.connect(websocket)
+    if not accepted:
+        return
     try:
         try:
             parsed_speed = _parse_ws_speed(speed)
@@ -1005,11 +1060,20 @@ def create_app(
     app_inst.state.gateway_state = state
     app_inst.add_middleware(
         cors_mod.CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=_parse_cors_origins(),
         allow_credentials=False,
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app_inst.middleware("http")
+    async def _security_headers_middleware(request: Any, call_next: Any) -> Any:
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+        return response
 
     @app_inst.get("/health")
     async def _health_route() -> dict[str, Any]:
@@ -1067,6 +1131,13 @@ def create_app(
                 staticfiles_mod.StaticFiles(directory=str(assets_dir)),
                 name="ui-assets",
             )
+
+        favicon_file = dist_path / "favicon.svg"
+        if favicon_file.is_file():
+
+            @app_inst.get("/favicon.svg", include_in_schema=False)
+            async def _serve_favicon() -> Any:
+                return responses_mod.FileResponse(favicon_file, media_type="image/svg+xml")
 
         @app_inst.get("/", include_in_schema=False)
         async def _serve_spa_root() -> Any:

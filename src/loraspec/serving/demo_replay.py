@@ -254,6 +254,18 @@ class DemoReplayEngine:
         except Exception as exc:
             raise ConfigError(f"Invalid replay audit bundle '{audit_path}': {exc}") from exc
 
+        a30_audit_path = self.replay_dir / "a30_m4_audit_bundle.json"
+        self._a30_audit_report: AuditReport | None = None
+        if a30_audit_path.is_file():
+            try:
+                self._a30_audit_report = AuditReport.model_validate_json(
+                    a30_audit_path.read_text(encoding="utf-8")
+                )
+            except Exception as exc:
+                raise ConfigError(
+                    f"Invalid A30 replay audit bundle '{a30_audit_path}': {exc}"
+                ) from exc
+
         bench_path = self.replay_dir / "a100_roofline_bundle.json"
         if not bench_path.is_file():
             raise ConfigError(f"Replay benchmark bundle missing: {bench_path}")
@@ -266,6 +278,16 @@ class DemoReplayEngine:
 
     @property
     def audit_report(self) -> AuditReport:
+        return self._audit_report
+
+    def get_audit_report(self, virtual_specs: Sequence[str] | None = None) -> AuditReport:
+        """Resolve default L4 replay audit bundle or optional A30 M4 empirical audit bundle."""
+        if (
+            virtual_specs
+            and self._a30_audit_report is not None
+            and any(s.strip().lower() in {"replay:a30", "replay:a30_m4"} for s in virtual_specs)
+        ):
+            return self._a30_audit_report
         return self._audit_report
 
     @property

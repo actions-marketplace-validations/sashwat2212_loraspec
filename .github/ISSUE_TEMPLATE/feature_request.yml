@@ -1,0 +1,18 @@
+name: Feature Request
+description: Propose an enhancement to loraspec probes, KnOTS operators, Triton kernels, or Telemetry Studio.
+title: "[Feat]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / Production Gap
+      description: What multi-LoRA workflow or serving bottleneck does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed CLI / API / Kernel Design
+    validations:
+      required: true

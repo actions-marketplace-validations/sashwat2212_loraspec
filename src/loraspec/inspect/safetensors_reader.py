@@ -11,7 +11,7 @@ import struct
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, BinaryIO, cast
 
 from loraspec.core.errors import AdapterParseError
 from loraspec.core.manifest import sha256_file
@@ -187,6 +187,12 @@ def _decode_bf16_buffer(raw: bytes) -> list[float]:
 
 
 def _encode_bf16(values: list[float]) -> bytes:
+    if not values:
+        return b""
+    if sys.byteorder == "little":
+        u32_arr = array.array("I")
+        u32_arr.frombytes(array.array("f", values).tobytes())
+        return array.array("H", ((u >> 16) & 0xFFFF for u in u32_arr)).tobytes()
     buf = bytearray(len(values) * 2)
     for idx, val in enumerate(values):
         raw_f32 = struct.pack("<f", float(val))
@@ -202,6 +208,7 @@ def decode_tensor_2d(
     payload_offset: int,
     *,
     backend: MathBackend = "auto",
+    file_obj: BinaryIO | None = None,
 ) -> list[list[float]]:
     """Decode a 2D tensor slice from a `.safetensors` file without `pickle`."""
     backend = validate_math_backend(backend)
@@ -217,9 +224,13 @@ def decode_tensor_2d(
     rows, cols = meta.shape
     begin, end = meta.data_offsets
     n_bytes = end - begin
-    with path.open("rb") as fh:
-        fh.seek(payload_offset + begin)
-        raw = fh.read(n_bytes)
+    if file_obj is not None:
+        file_obj.seek(payload_offset + begin)
+        raw = file_obj.read(n_bytes)
+    else:
+        with path.open("rb") as fh:
+            fh.seek(payload_offset + begin)
+            raw = fh.read(n_bytes)
     if len(raw) != n_bytes:
         raise AdapterParseError(f"Truncated tensor payload for '{meta.name}' in {path}.")
 
@@ -407,18 +418,23 @@ def write_safetensors(
             raise AdapterParseError(f"Unsupported write dtype '{dtype}' for '{name}'.")
         rows = len(matrix)
         cols = len(matrix[0]) if rows > 0 else 0
-        flat: list[float] = []
         for row in matrix:
             if len(row) != cols:
                 raise AdapterParseError(f"Ragged row length in tensor '{name}'.")
-            flat.extend(float(x) for x in row)
 
-        if dtype == "F32":
-            raw = struct.pack(f"<{len(flat)}f", *flat) if flat else b""
-        elif dtype == "F16":
-            raw = struct.pack(f"<{len(flat)}e", *flat) if flat else b""
+        if rows == 0 or cols == 0:
+            raw = b""
         else:
-            raw = _encode_bf16(flat)
+            flat: list[float] = [float(x) for row in matrix for x in row]
+            if dtype == "F32":
+                if sys.byteorder == "little":
+                    raw = array.array("f", flat).tobytes()
+                else:
+                    raw = struct.pack(f"<{len(flat)}f", *flat)
+            elif dtype == "F16":
+                raw = struct.pack(f"<{len(flat)}e", *flat)
+            else:
+                raw = _encode_bf16(flat)
 
         end = cursor + len(raw)
         header_dict[name] = {
@@ -553,40 +569,47 @@ def load_peft_adapter(
     total_params = 0
     inferred_ranks: list[int] = []
 
-    for layer_name in sorted(grouped):
-        sides = grouped[layer_name]
-        if "lora_A" not in sides or "lora_B" not in sides:
-            raise AdapterParseError(
-                f"Unpaired LoRA tensor for layer '{layer_name}' in {weights_path}: "
-                f"found {sorted(sides)}."
-            )
-        meta_a = sides["lora_A"]
-        meta_b = sides["lora_B"]
-        if len(meta_a.shape) != 2 or len(meta_b.shape) != 2:
-            raise AdapterParseError(
-                f"LoRA factors for '{layer_name}' must be 2D; got {meta_a.shape}, {meta_b.shape}."
-            )
-        rank_a, in_features = meta_a.shape
-        out_features, rank_b = meta_b.shape
-        if rank_a != rank_b or rank_a <= 0:
-            raise AdapterParseError(
-                f"Rank mismatch in '{layer_name}': lora_A={meta_a.shape}, lora_B={meta_b.shape}."
-            )
-        if in_features <= 0 or out_features <= 0:
-            raise AdapterParseError(
-                f"Invalid empty LoRA feature dimension in '{layer_name}': "
-                f"lora_A={meta_a.shape}, lora_B={meta_b.shape}."
-            )
+    with weights_path.open("rb") as weights_fh:
+        for layer_name in sorted(grouped):
+            sides = grouped[layer_name]
+            if "lora_A" not in sides or "lora_B" not in sides:
+                raise AdapterParseError(
+                    f"Unpaired LoRA tensor for layer '{layer_name}' in {weights_path}: "
+                    f"found {sorted(sides)}."
+                )
+            meta_a = sides["lora_A"]
+            meta_b = sides["lora_B"]
+            if len(meta_a.shape) != 2 or len(meta_b.shape) != 2:
+                raise AdapterParseError(
+                    f"LoRA factors for '{layer_name}' must be 2D; "
+                    f"got {meta_a.shape}, {meta_b.shape}."
+                )
+            rank_a, in_features = meta_a.shape
+            out_features, rank_b = meta_b.shape
+            if rank_a != rank_b or rank_a <= 0:
+                raise AdapterParseError(
+                    f"Rank mismatch in '{layer_name}': "
+                    f"lora_A={meta_a.shape}, lora_B={meta_b.shape}."
+                )
+            if in_features <= 0 or out_features <= 0:
+                raise AdapterParseError(
+                    f"Invalid empty LoRA feature dimension in '{layer_name}': "
+                    f"lora_A={meta_a.shape}, lora_B={meta_b.shape}."
+                )
 
-        mat_a = decode_tensor_2d(weights_path, meta_a, st.payload_offset, backend=backend)
-        mat_b = decode_tensor_2d(weights_path, meta_b, st.payload_offset, backend=backend)
-        param_count = rank_a * in_features + out_features * rank_b
-        total_params += param_count
-        inferred_ranks.append(rank_a)
-        raw_layers.append(
-            (layer_name, meta_a, meta_b, rank_a, in_features, out_features, param_count)
-        )
-        layer_factors[layer_name] = (mat_a, mat_b)
+            mat_a = decode_tensor_2d(
+                weights_path, meta_a, st.payload_offset, backend=backend, file_obj=weights_fh
+            )
+            mat_b = decode_tensor_2d(
+                weights_path, meta_b, st.payload_offset, backend=backend, file_obj=weights_fh
+            )
+            param_count = rank_a * in_features + out_features * rank_b
+            total_params += param_count
+            inferred_ranks.append(rank_a)
+            raw_layers.append(
+                (layer_name, meta_a, meta_b, rank_a, in_features, out_features, param_count)
+            )
+            layer_factors[layer_name] = (mat_a, mat_b)
 
     cfg_rank = cfg_data.get("r")
     if "r" in cfg_data and cfg_rank is not None:

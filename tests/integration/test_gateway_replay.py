@@ -535,3 +535,63 @@ def test_live_pytorch_chat_completions_when_demo_replay_false(
     routed = [c for c in chunks if "loraspec_routing" in c]
     assert len(routed) == 2
     assert "".join(c["choices"][0]["delta"]["content"] for c in routed) == "SELECT 1;"
+
+
+def test_gateway_security_headers_a30_replay_and_ws_connection_cap(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify HTTP security headers, `replay:a30_m4` audit bundle, favicon & WS cap."""
+    pytest.importorskip("fastapi")
+    testclient_mod: Any = pytest.importorskip("fastapi.testclient")
+    TestClient = testclient_mod.TestClient
+
+    from loraspec.serving.gateway import create_app
+
+    tmp_dist = tmp_path / "dist"
+    tmp_dist.mkdir(parents=True, exist_ok=True)
+    (tmp_dist / "index.html").write_text("<!doctype html><title>s</title>", encoding="utf-8")
+    (tmp_dist / "favicon.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg"/>', encoding="utf-8"
+    )
+
+    monkeypatch.setenv("LORASPEC_MAX_WS_CLIENTS", "1")
+    monkeypatch.setenv("LORASPEC_CORS_ORIGINS", "https://studio.loraspec.dev")
+    client = TestClient(create_app(demo_replay=True, public_demo_lock=True, ui_dist_dir=tmp_dist))
+
+    h_resp = client.get("/health")
+    assert h_resp.status_code == 200
+    assert h_resp.headers["x-content-type-options"] == "nosniff"
+    assert h_resp.headers["x-frame-options"] == "DENY"
+    assert h_resp.headers["referrer-policy"] == "no-referrer"
+    assert h_resp.headers["cross-origin-opener-policy"] == "same-origin"
+
+    fav = client.get("/favicon.svg")
+    assert fav.status_code == 200
+    assert "image/svg+xml" in fav.headers["content-type"]
+
+    # Live A30 M4 bundle selectable via virtual `replay:a30_m4` even under public_demo_lock=True
+    a30_resp = client.post("/api/v1/audit", json={"adapter_paths": ["replay:a30_m4"]})
+    assert a30_resp.status_code == 200
+    a30_data = a30_resp.json()
+    assert a30_data["grade"] == "D"
+    assert len(a30_data["adapters"]) == 5
+
+    # Payload bounds (>32 adapter_paths rejected with HTTP 422)
+    too_many = client.post("/api/v1/audit", json={"adapter_paths": ["@replay"] * 33})
+    assert too_many.status_code == 422
+
+    # Concurrent WebSocket cap (LORASPEC_MAX_WS_CLIENTS=1)
+    with client.websocket_connect("/ws/telemetry?speed=0.05") as ws1:
+        first_msg = ws1.receive_json()
+        assert first_msg["type"] == "gpu_stats"
+        with client.websocket_connect("/ws/telemetry?speed=instant") as ws2:
+            rejected = ws2.receive_json()
+            assert rejected["type"] == "error"
+            assert "Maximum concurrent" in rejected["detail"]
+
+    # Non-root USER check in Dockerfiles
+    repo_root = Path(__file__).resolve().parents[2]
+    for df_name in ("Dockerfile", "Dockerfile.gpu"):
+        df_text = (repo_root / df_name).read_text(encoding="utf-8")
+        assert "USER loraspec" in df_text, f"{df_name} must drop privileges to USER loraspec"
