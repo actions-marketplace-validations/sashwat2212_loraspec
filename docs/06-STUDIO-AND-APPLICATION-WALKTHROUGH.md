@@ -142,3 +142,4 @@ Modern open-source infrastructure projects (`Astral uv/Ruff`, `Linear`, `Vercel`
   - Offline HTML Certification Card: `src/loraspec/reporting/templates/certification_card.html.j2`
   - Adaptive GitHub `README.md` `<picture>` hero: `docs/assets/loraspec-hero-dark.svg` & `docs/assets/loraspec-hero-light.svg`
   - GitHub OpenGraph Social Card (`1280x640`): `assets/social/github-social-preview.png` (upload under GitHub Repo -> `Settings` -> `General` -> `Social preview`).
+
