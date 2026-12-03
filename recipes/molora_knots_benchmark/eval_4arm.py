@@ -593,6 +593,7 @@ def _hf_generate_tokens(
 
     generated_ids: list[int] = []
     itl_samples: list[float] = []
+    collected_frames: list[MoLoRARouteTelemetry] = []
 
     with torch_mod.no_grad():
         if probe_adapter is not None:
@@ -601,6 +602,8 @@ def _hf_generate_tokens(
         out = model(input_ids=input_ids, use_cache=True)
         torch_mod.cuda.synchronize()
         ttft_ms = (time.perf_counter() - t_start) * 1000.0
+        if ring_buf is not None:
+            ring_buf.clear()
         past_kv = out.past_key_values
         next_tok_id = int(out.logits[:, -1, :].argmax(dim=-1).item())
 
@@ -611,10 +614,9 @@ def _hf_generate_tokens(
             tok_text = str(tokenizer.decode([next_tok_id], skip_special_tokens=False))
             t_step = time.perf_counter()
             if probe_adapter is not None:
-                prev_itl = itl_samples[-1] if itl_samples else ttft_ms
                 probe_adapter.set_decode_context(
                     token_texts=[tok_text],
-                    itl_ms=prev_itl,
+                    itl_ms=0.0,
                     capture=True,
                 )
             cur_tensor = torch_mod.tensor([[next_tok_id]], dtype=torch_mod.long, device="cuda")
@@ -622,15 +624,26 @@ def _hf_generate_tokens(
             torch_mod.cuda.synchronize()
             step_ms = (time.perf_counter() - t_step) * 1000.0
             itl_samples.append(step_ms)
+            if ring_buf is not None:
+                step_frames = ring_buf.drain()
+                if step_frames:
+                    collected_frames.append(
+                        step_frames[-1].model_copy(
+                            update={
+                                "token_index": step,
+                                "token_text": tok_text,
+                                "itl_ms": round(step_ms, 4),
+                            }
+                        )
+                    )
             past_kv = step_out.past_key_values
             next_tok_id = int(step_out.logits[:, -1, :].argmax(dim=-1).item())
             if step > 4 and generated_ids[-3:] == [next_tok_id] * 3:
                 break
 
-    frames = ring_buf.drain() if ring_buf is not None else []
     text = str(tokenizer.decode(generated_ids, skip_special_tokens=True))
     mean_itl = sum(itl_samples) / float(len(itl_samples)) if itl_samples else ttft_ms
-    return text, round(ttft_ms, 3), round(mean_itl, 3), frames
+    return text, round(ttft_ms, 3), round(mean_itl, 3), collected_frames
 
 
 async def async_run_4arm_ablation(
@@ -770,10 +783,11 @@ async def async_run_4arm_ablation(
                 _CONSOLE.print(f"[cyan][RESUME][/cyan] Skipping completed arm `{arm_name}`.")
                 continue
 
+            per_prompt_sec = 0.8 if smoke else 4.0
             est_sec = (
                 1.0
                 if resolved_backend == "mock"
-                else float((len(pending_single) + len(pending_comp)) * 4.0)
+                else float((len(pending_single) + len(pending_comp)) * per_prompt_sec)
             )
             res: BudgetReservation = await guard.reserve_or_raise(resolved_hw, est_sec)
             t_arm_start = time.perf_counter()
@@ -786,6 +800,9 @@ async def async_run_4arm_ablation(
                     torch_mod: Any = importlib.import_module("torch")
                     tf_mod: Any = importlib.import_module("transformers")
                     peft_mod: Any = importlib.import_module("peft")
+                    if hasattr(torch_mod, "backends") and hasattr(torch_mod.backends, "cuda"):
+                        torch_mod.backends.cuda.matmul.allow_tf32 = True
+                    torch_mod.cuda.reset_peak_memory_stats()
                     if base_model is None:
                         _CONSOLE.print(f"Loading `{cfg.base_model}` for `{arm_name}`...")
                         tokenizer = tf_mod.AutoTokenizer.from_pretrained(cfg.base_model)
@@ -945,7 +962,14 @@ async def async_run_4arm_ablation(
                         mean_entropy = sum(f.router_entropy for f in frames) / float(len(frames))
                         rid = f"{resolved_hw}_{comp.prompt_id}"
                         title = f"M4 {resolved_hw}: {' + '.join(comp.domains)}"
-                        vram_mb = 7420.0 if resolved_backend == "hf_cuda" else 64.0
+                        if resolved_backend == "hf_cuda":
+                            torch_m_vram: Any = importlib.import_module("torch")
+                            vram_mb = round(
+                                float(torch_m_vram.cuda.max_memory_allocated()) / (1024.0 * 1024.0),
+                                2,
+                            )
+                        else:
+                            vram_mb = 64.0
                         for frame in frames:
                             recorded_sessions_lines.append(
                                 json.dumps(

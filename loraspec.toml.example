@@ -28,6 +28,7 @@ max_cost_inr = 2500.0                # Hard INR ceiling (<= 3000 incl. 18% GST)
 smoke_cap_inr = 10.0                 # Mandatory --smoke dry-run limit
 l4_rate_inr_per_hr = 57.82           # Rs 49/hr + 18% GST
 a30_rate_inr_per_hr = 106.20         # Rs 90/hr + 18% GST
+a100_40gb_rate_inr_per_hr = 177.00   # Rs 150/hr + 18% GST
 a100_rate_inr_per_hr = 223.02        # Rs 189/hr + 18% GST
 
 [studio]

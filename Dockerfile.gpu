@@ -40,8 +40,12 @@ COPY --from=ui-builder /app/ui/dist ./src/loraspec/_bundled/ui_dist/
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cu128 \
         "torch>=2.6,<2.11" triton \
-    && pip install --no-cache-dir ".[spectral,kernels,studio,study]"
+    && pip install --no-cache-dir ".[spectral,kernels,studio,study]" \
+    && groupadd --gid 10001 loraspec \
+    && useradd --uid 10001 --gid loraspec --create-home --shell /usr/sbin/nologin loraspec \
+    && chown -R loraspec:loraspec /app
 
+USER loraspec
 EXPOSE 8000
 
 HEALTHCHECK --interval=5s --timeout=4s --start-period=10s --retries=12 \

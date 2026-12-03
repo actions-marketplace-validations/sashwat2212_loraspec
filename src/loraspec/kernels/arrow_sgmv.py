@@ -292,6 +292,7 @@ _SHRINK_AUTOTUNE_CONFIGS = [
     triton.Config({"BLOCK_M": 32, "BLOCK_K": 64, "BLOCK_R": 16}, num_stages=2, num_warps=4),
     triton.Config({"BLOCK_M": 64, "BLOCK_K": 64, "BLOCK_R": 32}, num_stages=2, num_warps=4),
     triton.Config({"BLOCK_M": 64, "BLOCK_K": 64, "BLOCK_R": 64}, num_stages=2, num_warps=8),
+    triton.Config({"BLOCK_M": 128, "BLOCK_K": 64, "BLOCK_R": 32}, num_stages=3, num_warps=8),
 ]
 
 _EXPAND_AUTOTUNE_CONFIGS = [
@@ -299,10 +300,18 @@ _EXPAND_AUTOTUNE_CONFIGS = [
     triton.Config({"BLOCK_M": 32, "BLOCK_N": 64, "BLOCK_R": 16}, num_stages=2, num_warps=4),
     triton.Config({"BLOCK_M": 64, "BLOCK_N": 64, "BLOCK_R": 32}, num_stages=2, num_warps=4),
     triton.Config({"BLOCK_M": 64, "BLOCK_N": 128, "BLOCK_R": 32}, num_stages=2, num_warps=8),
+    triton.Config({"BLOCK_M": 128, "BLOCK_N": 128, "BLOCK_R": 32}, num_stages=3, num_warps=8),
 ]
 
 
-@triton.autotune(configs=_SHRINK_AUTOTUNE_CONFIGS, key=["d_in", "r_max"])
+def compute_segment_bucket(max_segment_len: int) -> int:
+    """Bucket `max_segment_len` into `0..4` so Triton autotune separates decode vs large batch."""
+    if max_segment_len <= 7:
+        return 0
+    return min(4, int(max_segment_len).bit_length() // 3)
+
+
+@triton.autotune(configs=_SHRINK_AUTOTUNE_CONFIGS, key=["d_in", "r_max", "seg_bucket"])
 @triton.jit
 def _arrow_sgmv_shrink_kernel(  # pyright: ignore[reportUnknownParameterType, reportMissingParameterType]
     X_ptr,  # pyright: ignore[reportUnknownParameterType, reportMissingParameterType]
@@ -313,6 +322,7 @@ def _arrow_sgmv_shrink_kernel(  # pyright: ignore[reportUnknownParameterType, re
     ranks_ptr,  # pyright: ignore[reportUnknownParameterType, reportMissingParameterType]
     d_in,  # pyright: ignore[reportUnknownParameterType, reportMissingParameterType]
     r_max,  # pyright: ignore[reportUnknownParameterType, reportMissingParameterType]
+    seg_bucket,  # pyright: ignore[reportUnknownParameterType, reportMissingParameterType]
     stride_xm,  # pyright: ignore[reportUnknownParameterType, reportMissingParameterType]
     stride_xk,  # pyright: ignore[reportUnknownParameterType, reportMissingParameterType]
     stride_ae,  # pyright: ignore[reportUnknownParameterType, reportMissingParameterType]
@@ -386,7 +396,7 @@ def _arrow_sgmv_shrink_kernel(  # pyright: ignore[reportUnknownParameterType, re
     tl.store(h_ptrs, acc, mask=m_mask[:, None] & r_mask[None, :])
 
 
-@triton.autotune(configs=_EXPAND_AUTOTUNE_CONFIGS, key=["d_out", "r_max"])
+@triton.autotune(configs=_EXPAND_AUTOTUNE_CONFIGS, key=["d_out", "r_max", "seg_bucket"])
 @triton.jit
 def _arrow_sgmv_expand_kernel(  # pyright: ignore[reportUnknownParameterType, reportMissingParameterType]
     H_ptr,  # pyright: ignore[reportUnknownParameterType, reportMissingParameterType]
@@ -400,6 +410,7 @@ def _arrow_sgmv_expand_kernel(  # pyright: ignore[reportUnknownParameterType, re
     scalings_ptr,  # pyright: ignore[reportUnknownParameterType, reportMissingParameterType]
     d_out,  # pyright: ignore[reportUnknownParameterType, reportMissingParameterType]
     r_max,  # pyright: ignore[reportUnknownParameterType, reportMissingParameterType]
+    seg_bucket,  # pyright: ignore[reportUnknownParameterType, reportMissingParameterType]
     stride_hm,  # pyright: ignore[reportUnknownParameterType, reportMissingParameterType]
     stride_hr,  # pyright: ignore[reportUnknownParameterType, reportMissingParameterType]
     stride_be,  # pyright: ignore[reportUnknownParameterType, reportMissingParameterType]
@@ -593,6 +604,7 @@ def triton_arrow_sgmv_forward(
     )
     is_fp32 = bool(x_2d.dtype == torch_mod.float32)
     is_bf16 = bool(x_2d.dtype == torch_mod.bfloat16)
+    seg_bucket = compute_segment_bucket(segment_layout.max_segment_len)
 
     def grid_shrink(meta: dict[str, int]) -> tuple[int, int, int]:
         return (
@@ -610,6 +622,7 @@ def triton_arrow_sgmv_forward(
         ranks_c,
         d_in,
         r_max,
+        seg_bucket,
         x_2d.stride(0),
         x_2d.stride(1),
         a_c.stride(0),
@@ -639,6 +652,7 @@ def triton_arrow_sgmv_forward(
         scalings_c,
         d_out,
         r_max,
+        seg_bucket,
         h_sorted.stride(0),
         h_sorted.stride(1),
         b_c.stride(0),

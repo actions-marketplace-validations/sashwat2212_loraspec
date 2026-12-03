@@ -1,0 +1,28 @@
+name: Bug Report
+description: Report a bug in loraspec CLI, Grassmann auditor, KnOTS merger, Triton Arrow-SGMV, or Studio UI.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Concise description of the unexpected behavior or error.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal Reproduction Commands
+      placeholder: |
+        uv run loraspec doctor
+        uv run loraspec audit ./adapter_a ./adapter_b
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Output of `loraspec doctor`
+      render: shell
+    validations:
+      required: true

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability Report
+    url: https://github.com/sashwat2212/loraspec/security/advisories/new
+    about: Report `.safetensors` parser, SARIF/HTML, or Studio gateway vulnerabilities privately.
+  - name: Technical Report & SDLC Docs
+    url: https://github.com/sashwat2212/loraspec/blob/main/docs/TECHNICAL-REPORT.md
+    about: Read the empirical A30/A100 study, roofline metrics, and architecture specifications.

@@ -73,6 +73,7 @@ class BudgetConfig(_StrictModel):
     smoke_cap_inr: float = Field(default=10.0, gt=0.0, le=50.0)
     l4_rate_inr_per_hr: float = Field(default=57.82, ge=0.0)
     a30_rate_inr_per_hr: float = Field(default=106.20, ge=0.0)
+    a100_40gb_rate_inr_per_hr: float = Field(default=177.00, ge=0.0)
     a100_rate_inr_per_hr: float = Field(default=223.02, ge=0.0)
 
     def rate_table(self) -> dict[str, float]:
@@ -83,6 +84,7 @@ class BudgetConfig(_StrictModel):
             "demo_replay": 0.0,
             "e2e_l4_24gb": self.l4_rate_inr_per_hr,
             "e2e_a30_24gb": self.a30_rate_inr_per_hr,
+            "e2e_a100_40gb": self.a100_40gb_rate_inr_per_hr,
             "e2e_a100_80gb": self.a100_rate_inr_per_hr,
         }
 
