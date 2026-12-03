@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" role="img" aria-label="loraspec Option B Spectral Scree Gate">
+  <!-- L-caliper structural frame -->
+  <path d="M10 10V54H54" stroke="#94A3B8" stroke-width="4" stroke-linecap="square"/>
+  <!-- Active singular value bars (sigma_1, sigma_2) -->
+  <rect x="18" y="14" width="8" height="34" fill="#10B981"/>
+  <rect x="30" y="24" width="8" height="24" fill="#38BDF8"/>
+  <!-- Rank-collapse truncation gate -->
+  <line x1="42" y1="12" x2="42" y2="48" stroke="#F59E0B" stroke-width="2.5" stroke-dasharray="4 3"/>
+  <!-- Collapsed tail singular mode -->
+  <rect x="46" y="40" width="8" height="8" fill="#475569"/>
+</svg>

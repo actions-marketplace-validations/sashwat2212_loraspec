@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" role="img" aria-label="loraspec Option C Top-k Arrow-SGMV Router">
+  <!-- Token origin node -->
+  <rect x="8" y="26" width="12" height="12" rx="2" fill="#F8FAFC"/>
+  <!-- Top-2 active Arrow-SGMV routing rails -->
+  <path d="M20 30L32 14H44" stroke="#38BDF8" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter"/>
+  <path d="M20 34L32 38H44" stroke="#10B981" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter"/>
+  <!-- 4 discrete expert adapter pads (2 active solid, 2 inactive hollow) -->
+  <rect x="44" y="8" width="12" height="12" rx="2" fill="#38BDF8"/>
+  <rect x="44" y="22" width="12" height="10" rx="2" stroke="#475569" stroke-width="2.5"/>
+  <rect x="44" y="34" width="12" height="12" rx="2" fill="#10B981"/>
+  <rect x="44" y="48" width="12" height="10" rx="2" stroke="#475569" stroke-width="2.5"/>
+</svg>

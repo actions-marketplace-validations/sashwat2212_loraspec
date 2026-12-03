@@ -1,4 +1,19 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/loraspec-hero-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/loraspec-hero-light.svg" />
+    <img alt="loraspec — LoRA Subspace Auditor, KnOTS Merger & Top-k MoLoRA Triton Studio" src="./docs/assets/loraspec-hero-dark.svg" width="100%" />
+  </picture>
+</p>
+
 # `loraspec` — LoRA Subspace Auditor (`KnOTS`) & Per-Token Top-$k$ `MoLoRA` Triton Studio
+
+[![CI](https://github.com/sashwat2212/loraspec/actions/workflows/ci.yml/badge.svg)](https://github.com/sashwat2212/loraspec/actions/workflows/ci.yml)
+[![Action Smoke](https://github.com/sashwat2212/loraspec/actions/workflows/action-smoke.yml/badge.svg)](https://github.com/sashwat2212/loraspec/actions/workflows/action-smoke.yml)
+[![PyPI](https://img.shields.io/pypi/v/loraspec?color=0ea5e9&label=PyPI)](https://pypi.org/project/loraspec/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab.svg)](https://www.python.org/downloads/)
+[![GitHub Action](https://img.shields.io/badge/GitHub_Action-loraspec%40v1-2088ff.svg?logo=github-actions&logoColor=white)](./action.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-10b981.svg)](./LICENSE)
 
 **Pre-flight Grassmann/SVD subspace collision & rank-collapse auditor, scalable factorized `KnOTS` joint-SVD alignment merger, and custom `@triton.jit` per-token Top-$k$ `Arrow-SGMV` multi-LoRA serving engine.**
 

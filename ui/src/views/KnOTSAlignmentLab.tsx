@@ -19,6 +19,7 @@ export const KnOTSAlignmentLab: React.FC = () => {
   const [preview, setPreview] = useState<KnOTSPreviewResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [copiedCli, setCopiedCli] = useState<boolean>(false);
 
   useEffect(() => {
     let active = true;
@@ -254,7 +255,21 @@ export const KnOTSAlignmentLab: React.FC = () => {
               )}
 
               <div>
-                <div className="mb-1.5 text-xs text-slate-400">PEFT Merge CLI Recipe</div>
+                <div className="mb-1.5 flex items-center justify-between text-xs text-slate-400">
+                  <span>PEFT Merge CLI Recipe</span>
+                  <button
+                    type="button"
+                    data-testid="knots-copy-cli-btn"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(cliSnippet);
+                      setCopiedCli(true);
+                      window.setTimeout(() => setCopiedCli(false), 1500);
+                    }}
+                    className="rounded border border-slate-700 bg-[#0A0D12] px-2 py-0.5 font-mono text-[10px] text-slate-300 hover:border-cyan-400 hover:text-cyan-200"
+                  >
+                    {copiedCli ? "Copied" : "Copy CLI"}
+                  </button>
+                </div>
                 <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-[#0A0D12] p-3 font-mono text-[11px] text-cyan-200">
                   {cliSnippet}
                 </pre>

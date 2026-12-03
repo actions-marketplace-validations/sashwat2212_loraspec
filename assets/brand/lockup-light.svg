@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 72" width="360" height="72" fill="none" role="img" aria-label="loraspec wordmark light">
+  <rect width="360" height="72" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.5"/>
+  <g transform="translate(14, 8) scale(0.875)">
+    <polygon points="8,18 30,8 30,42 8,52" fill="#0284C7"/>
+    <polygon points="34,22 56,12 56,46 34,56" fill="#059669"/>
+    <rect x="29" y="14" width="6" height="36" rx="1.5" fill="#0F172A"/>
+  </g>
+  <text x="82" y="42" fill="#0F172A" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="30" font-weight="700" letter-spacing="-0.5">loraspec</text>
+  <text x="84" y="59" fill="#475569" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="600" letter-spacing="0.4">SUBSPACE AUDITOR · KNOTS · MOLORA TRITON</text>
+</svg>
