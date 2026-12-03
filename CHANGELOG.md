@@ -4,6 +4,18 @@ All notable changes to `loraspec` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Hand-Authored Geometric Brand System (`assets/brand/`, `docs/assets/`)**: Added 4 non-AI integer-grid `<svg>` logo explorations (`option-a-grassmann-prism.svg` through `option-d-factorized-monogram.svg`), `2400×1350` visual comparison sheet (`logo_options_sheet.png`), dark/light `<picture>` README hero banners, `1280×640` GitHub OpenGraph preview (`assets/social/github-social-preview.png`), Studio `/favicon.svg` + navbar mark, and inline HTML Certification Card mark.
+- **Walkthrough, Hardening & `A100` Runbooks (`docs/06-*`, `docs/07-*`)**: Added complete Studio/application walkthrough, production hardening matrix, and step-by-step `NVIDIA A100` (`40GB`/`80GB`) runbook; added `.github/dependabot.yml`, PR template, and Issue templates.
+- **`A100-40GB` Rate Profile & `A30` Studio Replay Preset**: Added `e2e_a100_40gb` (`a100_40gb_rate_inr_per_hr = 177.00`), VRAM-based `A100` 40GB/80GB auto-detection, `compute_segment_bucket` + `BLOCK_M=128` (`num_stages=3`) Ampere Triton autotune configs, and `replay:a30_m4` live `Grade D` (`32.77`) preset in `SubspaceObservatory`.
+
+### Changed
+- **Production Runtime & Container Hardening**: Reused a single binary file descriptor across all layers in `load_peft_adapter` with C-array `F32`/`BF16` `.safetensors` serialization; supported `vLLM` `(output, bias)` tuple-returning `LinearBase` layers and attribute delegation in `vllm_plugin.py`; offloaded CPU-bound gateway audits via `asyncio.to_thread`; added HTTP security headers, payload bounds, WebSocket client caps (`LORASPEC_MAX_WS_CLIENTS`), and non-root `USER loraspec` (`UID 10001`) + `read_only: true` container execution.
+
+---
+
 ## [1.0.0] - 2026-12-01 (`GATE-7` Production Release)
 
 ### Added
