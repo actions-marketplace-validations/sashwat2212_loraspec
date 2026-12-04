@@ -6,16 +6,16 @@
   </picture>
 </p>
 
-# `loraspec` — LoRA Subspace Auditor (`KnOTS`) & Per-Token Top-$k$ `MoLoRA` Triton Studio
+# `loraspec` — LoRA Subspace Auditor (`KnOTS`) & Per-Token Top-k `MoLoRA` Triton Studio
 
 [![CI](https://github.com/sashwat2212/loraspec/actions/workflows/ci.yml/badge.svg)](https://github.com/sashwat2212/loraspec/actions/workflows/ci.yml)
 [![Action Smoke](https://github.com/sashwat2212/loraspec/actions/workflows/action-smoke.yml/badge.svg)](https://github.com/sashwat2212/loraspec/actions/workflows/action-smoke.yml)
-[![PyPI](https://img.shields.io/pypi/v/loraspec?color=0ea5e9&label=PyPI)](https://pypi.org/project/loraspec/)
+[![PyPI](https://img.shields.io/pypi/v/loraspec.svg?color=0ea5e9&label=PyPI)](https://pypi.org/project/loraspec/)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab.svg)](https://www.python.org/downloads/)
 [![GitHub Action](https://img.shields.io/badge/GitHub_Action-loraspec%40v1-2088ff.svg?logo=github-actions&logoColor=white)](./action.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-10b981.svg)](./LICENSE)
 
-**Pre-flight Grassmann/SVD subspace collision & rank-collapse auditor, scalable factorized `KnOTS` joint-SVD alignment merger, and custom `@triton.jit` per-token Top-$k$ `Arrow-SGMV` multi-LoRA serving engine.**
+**Pre-flight Grassmann/SVD subspace collision & rank-collapse auditor, scalable factorized `KnOTS` joint-SVD alignment merger, and custom `@triton.jit` per-token Top-k `Arrow-SGMV` multi-LoRA serving engine.**
 
 `loraspec` bridges the 2026 production gap between **`huggingface/peft`** (static merges and unbatched eager `Arrow` routing) and **`vLLM V1`** (Punica SGMV kernels locked to one static `LoRARequest` per sequence).
 
@@ -23,12 +23,12 @@
 
 ## Release Status: `v1.0.0` Production Stable (`GATE-7`, Verified on `NVIDIA A30` + CPU/MPS)
 
-`loraspec v1.0.0` ships a zero-`pickle` `.safetensors` inspector, factorized Grassmann/SVD subspace auditor, scalable `KnOTS` joint-SVD merger, custom `@triton.jit` per-token Top-$k$ `Arrow-SGMV` kernel, `vLLM V1` plugin, and wheel-bundled dark-mode React 19 Telemetry Studio:
+`loraspec v1.0.0` ships a zero-`pickle` `.safetensors` inspector, factorized Grassmann/SVD subspace auditor, scalable `KnOTS` joint-SVD merger, custom `@triton.jit` per-token Top-k `Arrow-SGMV` kernel, `vLLM V1` plugin, and wheel-bundled dark-mode React 19 Telemetry Studio:
 
 - **Bounds-Safe `.safetensors` & PEFT Inspector (`src/loraspec/inspect/`)**: Zero-`pickle` binary header + IEEE-754 `F32`/`F16`/`BF16` tensor reader with `adapter_config.json` validation and `lora_A`/`lora_B` pairing.
 - **Factorized Rank-$r$ QR+SVD & Grassmann Subspace Math (`src/loraspec/core/`)**: Computes singular spectra, effective stable rank $r_{\text{eff}} = \|\Delta W\|_F^2 / \|\Delta W\|_2^2$, spectral norm spikes, and pairwise **Grassmann principal angles**, **chordal similarity**, **geodesic distance**, and **directional sign conflicts** without materializing $O(d_{\text{out}} d_{\text{in}})$ matrices (`atol <= 1e-9`, `< 10s` on 252-layer adapters with `[spectral]`).
 - **Scalable Factorized `KnOTS` Joint-SVD Alignment Merger (`src/loraspec/knots/`, `loraspec merge`)**: Conditioned thin-QR + compressed $R_{\text{sum}} \times R_{\text{sum}}$ core-SVD alignment across heterogeneous ranks ($r_m \in \{4..128\}$), supporting `knots_ties`, `knots_dare_ties`, `knots_linear`, factorized **`GenKnowSub`** subtraction (`--gks-adapter`), and PEFT export (`78.25%` sign-conflict reduction, `82.79%` energy retention at $r_{\text{out}}=32$, and **`3.5x` compositional `pass@1` vs `peft_ties`** on 5 `Qwen2.5-3B-Instruct` experts).
-- **Per-Token Top-$k$ `Arrow` Router & `@triton.jit` `Arrow-SGMV` (`src/loraspec/kernels/`, `loraspec bench`)**: Zero-shot unit singular routing prototypes + fused two-stage ragged-rank Triton kernels verified on live `NVIDIA A30` (`2.00x–2.76x` synthetic & `1.59x–2.19x` real-adapter speedup, `71.5%–76.8%` scratchpad VRAM savings vs `peft` eager Arrow, and **`100.0%` single-domain `pass@1`** on the 6-expert `Qwen2.5-3B-Instruct` study).
+- **Per-Token Top-k `Arrow` Router & `@triton.jit` `Arrow-SGMV` (`src/loraspec/kernels/`, `loraspec bench`)**: Zero-shot unit singular routing prototypes + fused two-stage ragged-rank Triton kernels verified on live `NVIDIA A30` (`2.00x–2.76x` synthetic & `1.59x–2.19x` real-adapter speedup, `71.5%–76.8%` scratchpad VRAM savings vs `peft` eager Arrow, and **`100.0%` single-domain `pass@1`** on the 6-expert `Qwen2.5-3B-Instruct` study).
 - **`vLLM V1` Plugin & Wheel-Bundled React 19 Telemetry Studio (`src/loraspec/serving/`, `ui/`, `loraspec serve` / `replay`)**: Zero-patch `vllm.general_plugins` hook (`loraspec_molora`), FastAPI SSE/WebSocket gateway, wheel-bundled `DEMO_REPLAY=true` zero-GPU mode with `LORASPEC_PUBLIC_DEMO_LOCK=true` filesystem lockdown, and 252-layer dark-mode React 19 Studio (`Dockerfile` + `Dockerfile.gpu` + `docker-compose.yml`).
 - **Zero-CDN HTML Certification Card (`--html`), OASIS SARIF 2.1.0 & GitHub Action (`action.yml`)**: Self-contained `< 250 KB` HTML Certification Cards, planted fault corpus (`100%` recall, `0.0%` FAR), and `< 10s` `[spectral]` BLAS CPU GitHub Action.
 
@@ -131,7 +131,7 @@ uv run python benchmarks/planted_collisions/generate_corpus.py --out-dir /tmp/lo
 | Stage 3 | [docs/03-ARCHITECTURE.md](./docs/03-ARCHITECTURE.md) | 5-Plane Architecture (`ARCH-COMP-01`–`12`), sequence diagrams, threat model & `ADR-001`–`009` |
 | Stage 4 | [docs/04-DESIGN-SPECTRAL-AUDITOR.md](./docs/04-DESIGN-SPECTRAL-AUDITOR.md) | `SDD-01`: Bounds-safe `.safetensors`, factorized QR+SVD, Grassmann angles & `MergeRiskScore` |
 | Stage 4 | [docs/04-DESIGN-KNOTS-MERGER.md](./docs/04-DESIGN-KNOTS-MERGER.md) | `SDD-02`: Memory-safe Gram-QR `KnOTS` alignment, `TIES`/`DARE`, `GenKnowSub` & PEFT export |
-| Stage 4 | [docs/04-DESIGN-TRITON-MOLORA.md](./docs/04-DESIGN-TRITON-MOLORA.md) | `SDD-03`: `Arrow` prototype router, `@triton.jit` Top-$k$ `Arrow-SGMV` & PyTorch parity spec |
+| Stage 4 | [docs/04-DESIGN-TRITON-MOLORA.md](./docs/04-DESIGN-TRITON-MOLORA.md) | `SDD-03`: `Arrow` prototype router, `@triton.jit` Top-k `Arrow-SGMV` & PyTorch parity spec |
 | Stage 4 | [docs/04-DESIGN-VLLM-STUDIO.md](./docs/04-DESIGN-VLLM-STUDIO.md) | `SDD-04`: `vLLM V1` plugin, FastAPI SSE/WS gateway, `DEMO_REPLAY=true` & React 19 Studio |
 | Stage 4 | [docs/04-DESIGN-CLI-CI-BENCHMARKS.md](./docs/04-DESIGN-CLI-CI-BENCHMARKS.md) | `SDD-05`: CLI, SARIF 2.1.0/HTML reports, `action.yml` & L4/A30/A100 4-arm empirical study |
 | Stage 5–7 | [docs/05-IMPLEMENTATION-PLAN.md](./docs/05-IMPLEMENTATION-PLAN.md) | Exhaustive 1-to-1 Bidirectional RTM (`36/36` FRDs, `22/22` Features, exact symbols/tests), file-by-file plan, `GATE-0..7` & INR ledger |
