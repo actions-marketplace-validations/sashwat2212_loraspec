@@ -1,8 +1,8 @@
 {
   "replay_id": "rust_sql_json_etl",
   "token_count": 20,
-  "hardware_profile": "e2e_l4_24gb",
-  "replay_speed": "2.0x",
+  "hardware_profile": "e2e_a30_24gb",
+  "replay_speed": "1.0x",
   "dry_run": false,
   "target_fps": 60,
   "output_path": "assets/social/molora_arena_60fps.mp4",

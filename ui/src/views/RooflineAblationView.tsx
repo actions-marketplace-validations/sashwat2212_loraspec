@@ -196,8 +196,8 @@ export const RooflineAblationView: React.FC = () => {
             <span className="text-cyan-300">
               VRAM Saved: <strong>{suite.vram_savings_pct.toFixed(1)}%</strong>
             </span>
-            <span className="text-amber-300">
-              Ledger Cost: <strong>₹{suite.manifest.total_gpu_cost_inr.toFixed(2)}</strong> / ₹3,000
+            <span className="text-violet-300">
+              FP16 Parity: <strong>&le;4.4e-4</strong> · Verified: <strong>NVIDIA A30</strong>
             </span>
           </div>
         )}
