@@ -21,7 +21,7 @@ export const TokenSpanInspector: React.FC<TokenSpanInspectorProps> = ({ token, t
     return (
       <div
         data-testid="token-span-inspector"
-        className="rounded-xl border border-slate-800 bg-[#111622] p-5 text-xs text-slate-400"
+        className="studio-card rounded-xl p-5 text-xs text-slate-400"
       >
         Click or hover any streamed token to inspect its Top-k adapter weights and router entropy.
       </div>
@@ -31,7 +31,7 @@ export const TokenSpanInspector: React.FC<TokenSpanInspectorProps> = ({ token, t
   return (
     <div
       data-testid="token-span-inspector"
-      className="space-y-4 rounded-xl border border-slate-800 bg-[#111622] p-5"
+      className="studio-card space-y-4 rounded-xl p-5"
     >
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-semibold text-slate-100">Token Router Inspector</h3>

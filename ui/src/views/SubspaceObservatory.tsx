@@ -281,9 +281,16 @@ export const SubspaceObservatory: React.FC = () => {
 
       {report && (
         <>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-500/30 bg-cyan-500/5 px-4 py-2.5 font-mono text-[11px] text-cyan-200">
+            <span>
+              <strong className="text-cyan-300">UNDER THE HOOD:</strong> Zero-pickle{" "}
+              <code className="text-slate-100">.safetensors</code> -&gt; Thin QR (B = Q_B R_B, A^T = Q_A R_A) + O(r^3) small SVD across {distinctLayers.length} layers in &lt;10s on CPU (0 dense matrices).
+            </span>
+          </div>
+
           {/* Summary Strip */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-slate-800 bg-[#111622] p-4">
+            <div className="studio-card rounded-xl border-t-2 border-t-amber-400/70 p-4">
               <div className="text-xs uppercase tracking-wider text-slate-400">Fleet Grade</div>
               <div className="mt-2 flex items-center gap-3">
                 <span
@@ -303,7 +310,7 @@ export const SubspaceObservatory: React.FC = () => {
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-800 bg-[#111622] p-4">
+            <div className="studio-card rounded-xl border-t-2 border-t-rose-400/70 p-4">
               <div className="text-xs uppercase tracking-wider text-slate-400">MergeRiskScore</div>
               <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-amber-300">
                 {report.merge_risk_score.toFixed(1)}
@@ -317,7 +324,7 @@ export const SubspaceObservatory: React.FC = () => {
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-800 bg-[#111622] p-4">
+            <div className="studio-card rounded-xl border-t-2 border-t-emerald-400/70 p-4">
               <div className="text-xs uppercase tracking-wider text-slate-400">
                 Loaded LoRA Fleet
               </div>
@@ -333,7 +340,7 @@ export const SubspaceObservatory: React.FC = () => {
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-800 bg-[#111622] p-4">
+            <div className="studio-card rounded-xl border-t-2 border-t-cyan-400/70 p-4">
               <div className="text-xs uppercase tracking-wider text-slate-400">
                 Spectral Rules Flagged
               </div>

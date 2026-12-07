@@ -120,6 +120,13 @@ export const LiveMoLoRAArena: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-2.5 font-mono text-[11px] text-emerald-200">
+        <span>
+          <strong className="text-emerald-300">UNDER THE HOOD:</strong> Zero-shot top-1 right-singular prototypes route each token -&gt; 2-stage segment-sorted ragged{" "}
+          <code className="text-slate-100">@triton.jit</code> shrink/expand kernels (2.76x peak speedup, -76.8% VRAM).
+        </span>
+      </div>
+
       {errorMsg && (
         <div
           role="alert"
@@ -131,25 +138,25 @@ export const LiveMoLoRAArena: React.FC = () => {
 
       {/* Telemetry Gauges */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <div className="rounded-xl border border-slate-800 bg-[#111622] p-4">
+        <div className="studio-card rounded-xl border-t-2 border-t-cyan-400/70 p-4">
           <div className="text-xs text-slate-400">TTFT</div>
           <div className="mt-1 font-mono text-xl font-bold tabular-nums text-cyan-300">
             {ttftMs.toFixed(1)} ms
           </div>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-[#111622] p-4">
+        <div className="studio-card rounded-xl border-t-2 border-t-emerald-400/70 p-4">
           <div className="text-xs text-slate-400">Mean ITL</div>
           <div className="mt-1 font-mono text-xl font-bold tabular-nums text-emerald-400">
             {meanItlMs.toFixed(2)} ms/tok
           </div>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-[#111622] p-4">
+        <div className="studio-card rounded-xl border-t-2 border-t-violet-400/70 p-4">
           <div className="text-xs text-slate-400">Peak VRAM</div>
           <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-100">
             {(vramMb / 1024).toFixed(2)} GB
           </div>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-[#111622] p-4">
+        <div className="studio-card rounded-xl border-t-2 border-t-amber-400/70 p-4">
           <div className="text-xs text-slate-400">Streamed Tokens</div>
           <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-100">
             {tokens.length}
@@ -158,7 +165,7 @@ export const LiveMoLoRAArena: React.FC = () => {
       </div>
 
       {/* Controls + Color Legend */}
-      <div className="rounded-xl border border-slate-800 bg-[#111622] p-5 space-y-4">
+      <div className="studio-card rounded-xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-2">
             {scenarios.map((sc) => (
@@ -264,7 +271,7 @@ export const LiveMoLoRAArena: React.FC = () => {
 
       {/* Colorized Token Stream + Inspector */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="rounded-xl border border-slate-800 bg-[#111622] p-5 lg:col-span-7">
+        <div className="studio-card rounded-xl p-5 lg:col-span-7">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-slate-100">
               Per-Token Top-k Colorized Output

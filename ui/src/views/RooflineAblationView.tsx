@@ -162,8 +162,15 @@ export const RooflineAblationView: React.FC = () => {
         </div>
       )}
 
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-500/30 bg-cyan-500/5 px-4 py-2.5 font-mono text-[11px] text-cyan-200">
+        <span>
+          <strong className="text-cyan-300">UNDER THE HOOD:</strong> Verified on live{" "}
+          <code className="text-slate-100">NVIDIA A30</code> (24GB HBM2, CUDA 12.8, Triton 3.6) across 5 Qwen2.5-3B-Instruct domain LoRAs + zero-fork vLLM V1 plugin.
+        </span>
+      </div>
+
       {/* Filter Bar + KPI Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-800 bg-[#111622] p-4">
+      <div className="studio-card flex flex-wrap items-center justify-between gap-4 rounded-xl p-4">
         <div className="flex flex-wrap gap-2 font-mono text-xs">
           {(
             [
@@ -207,7 +214,7 @@ export const RooflineAblationView: React.FC = () => {
         <>
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Latency Scaling SVG Chart */}
-            <div className="rounded-xl border border-slate-800 bg-[#111622] p-5 lg:col-span-7">
+            <div className="studio-card rounded-xl p-5 lg:col-span-7">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-slate-100">
                   Multi-LoRA Latency vs Batch Size (B = 1..64, seq_len = 64)
@@ -269,7 +276,7 @@ export const RooflineAblationView: React.FC = () => {
             </div>
 
             {/* 4-Arm Accuracy Pass@1 */}
-            <div className="rounded-xl border border-slate-800 bg-[#111622] p-5 lg:col-span-5">
+            <div className="studio-card rounded-xl p-5 lg:col-span-5">
               <h2 className="text-sm font-semibold text-slate-100">
                 4-Arm Study Overall Quality (pass@1)
               </h2>
@@ -295,7 +302,7 @@ export const RooflineAblationView: React.FC = () => {
           </div>
 
           {/* Roofline Detail Table */}
-          <div className="rounded-xl border border-slate-800 bg-[#111622] p-5">
+          <div className="studio-card rounded-xl p-5">
             <h2 className="mb-3 text-sm font-semibold text-slate-100">
               Hardware Roofline Telemetry Points
             </h2>

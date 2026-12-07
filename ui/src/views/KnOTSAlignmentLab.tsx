@@ -55,6 +55,13 @@ export const KnOTSAlignmentLab: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-violet-500/30 bg-violet-500/5 px-4 py-2.5 font-mono text-[11px] text-violet-200">
+        <span>
+          <strong className="text-violet-300">UNDER THE HOOD:</strong> Resolves{" "}
+          <code className="text-slate-100">(B·R)(R^T·A) = B·A</code> rotational gauge clash by projecting heterogeneous ranks (r=8..32) into a shared U·Sigma orthogonal basis before TIES/DARE trimming.
+        </span>
+      </div>
+
       {errorMsg && (
         <div
           role="alert"
@@ -66,7 +73,7 @@ export const KnOTSAlignmentLab: React.FC = () => {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Controls */}
-        <div className="space-y-5 rounded-xl border border-slate-800 bg-[#111622] p-5 lg:col-span-5">
+        <div className="studio-card space-y-5 rounded-xl p-5 lg:col-span-5">
           <div>
             <h2 className="text-sm font-semibold text-slate-100">KnOTS Joint-SVD Controls</h2>
             <p className="text-xs text-slate-400">
@@ -173,7 +180,7 @@ export const KnOTSAlignmentLab: React.FC = () => {
         </div>
 
         {/* Live Telemetry Comparison */}
-        <div className="space-y-5 rounded-xl border border-slate-800 bg-[#111622] p-5 lg:col-span-7">
+        <div className="studio-card space-y-5 rounded-xl p-5 lg:col-span-7">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-slate-100">
               Naive vs. KnOTS Alignment Diagnostics
