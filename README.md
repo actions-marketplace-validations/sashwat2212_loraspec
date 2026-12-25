@@ -11,6 +11,7 @@
 [![CI](https://github.com/sashwat2212/loraspec/actions/workflows/ci.yml/badge.svg)](https://github.com/sashwat2212/loraspec/actions/workflows/ci.yml)
 [![Action Smoke](https://github.com/sashwat2212/loraspec/actions/workflows/action-smoke.yml/badge.svg)](https://github.com/sashwat2212/loraspec/actions/workflows/action-smoke.yml)
 [![PyPI](https://img.shields.io/pypi/v/loraspec.svg?color=0ea5e9&label=PyPI)](https://pypi.org/project/loraspec/)
+[![PyPI Downloads](https://img.shields.io/pypi/dm/loraspec.svg?color=10b981&label=downloads)](https://pypistats.org/packages/loraspec)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab.svg)](https://www.python.org/downloads/)
 [![GitHub Action](https://img.shields.io/badge/GitHub_Action-loraspec%40v1-2088ff.svg?logo=github-actions&logoColor=white)](./action.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-10b981.svg)](./LICENSE)
@@ -135,6 +136,13 @@ uv run python benchmarks/planted_collisions/generate_corpus.py --out-dir /tmp/lo
 | Stage 4 | [docs/04-DESIGN-VLLM-STUDIO.md](./docs/04-DESIGN-VLLM-STUDIO.md) | `SDD-04`: `vLLM V1` plugin, FastAPI SSE/WS gateway, `DEMO_REPLAY=true` & React 19 Studio |
 | Stage 4 | [docs/04-DESIGN-CLI-CI-BENCHMARKS.md](./docs/04-DESIGN-CLI-CI-BENCHMARKS.md) | `SDD-05`: CLI, SARIF 2.1.0/HTML reports, `action.yml` & L4/A30/A100 4-arm empirical study |
 | Stage 5–7 | [docs/05-IMPLEMENTATION-PLAN.md](./docs/05-IMPLEMENTATION-PLAN.md) | Exhaustive 1-to-1 Bidirectional RTM (`36/36` FRDs, `22/22` Features, exact symbols/tests), file-by-file plan, `GATE-0..7` & INR ledger |
+
+---
+
+## Related ML Systems Projects
+
+- **[`manifolddiff`](https://github.com/sashwat2212/manifolddiff)** ([PyPI](https://pypi.org/project/manifolddiff/) · [Live 3D Atlas](https://manifolddiff-atlas.sashwat2212.workers.dev)) — Intrinsic Riemannian & Fisher-Rao geometry `git diff` for neural checkpoints, LoRA adapters, and 4-bit quantized LLMs (`arXiv:2603.28764`, fused `@triton.jit` kernel).
+- **[`dasv`](https://github.com/sashwat2212/dasv)** ([PyPI](https://pypi.org/project/dasv/)) — Pre-flight adversarial security, construct-validity, and RLVR policy-gradient signal auditor for RL post-training environments.
 
 ---
 
